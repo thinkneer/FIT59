@@ -1,12 +1,39 @@
 {
  "v": 1,
- "updated": 0,
- "weights": [],
- "log": {},
+ "updated": 1797260909079,
+ "weights": [
+  {
+   "d": "2026-12-14",
+   "kg": 88,
+   "waist": null
+  }
+ ],
+ "log": {
+  "2026-12-20": {
+   "cur": 0,
+   "done": {},
+   "sets": {},
+   "kg": {},
+   "items": {},
+   "fin": false
+  }
+ },
  "lastKg": {},
  "habits": {},
  "meals": {},
  "water": {},
  "planMode": "auto",
- "summary": { "startKg": 90, "goalKg": 59, "latestKg": 90, "week": 1, "sessionsDone": 0, "lastUpdated": null }
+ "profile": {
+  "startKg": 88,
+  "goalKg": 59,
+  "startIso": "2026-12-14"
+ },
+ "summary": {
+  "startKg": 88,
+  "goalKg": 59,
+  "latestKg": 88,
+  "week": 1,
+  "sessionsDone": 0,
+  "lastUpdated": "2026-12-14T15:08:29.079Z"
+ }
 }
