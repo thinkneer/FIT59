@@ -530,7 +530,7 @@ function renderBar(o){curBar=o;const dark=document.documentElement.dataset.theme
   $('#bar').innerHTML=(o.back?`<button class="backbtn" onclick="go('${o.back}')">${IC.back}${esc(o.backLabel||'Home')}</button>`:'<span class="spacer"></span>')+
   `<h1>${esc(o.title||'')}</h1><button class="ibtn" aria-label="Help and settings" onclick="openInfo()">${IC.info}</button><button class="ibtn" aria-label="Day or night" onclick="toggleTheme()">${dark?IC.sun:IC.moon}</button>`}
 function go(h){location.hash=h}
-function route(){stopTimer(true);const h=location.hash.replace(/^#\/?/,'').split('/');
+function route(){if(!UNLOCKED){renderLock();return}stopTimer(true);const h=location.hash.replace(/^#\/?/,'').split('/');
   if(!isSetUp()||h[0]==='setup'){renderSetup();window.scrollTo(0,0);return}
   if(h[0]==='day'&&h[1])renderDay(h[1],h[2]||'workout');
   else if(h[0]==='goal')renderGoal(h[1]||'goal');
@@ -832,7 +832,7 @@ function saveHomeWeight(){const i=$('#homeKg');const kg=parseFloat(String(i.valu
 function buzz(){try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}}
 
 /* ================= INFO / SETTINGS ================= */
-function openInfo(){
+function openInfo(){if(!UNLOCKED)return;
   const sy=S.sync;
   $('#sheet').innerHTML=`<div class="row top"><h2 class="grow" style="margin:0">How to use</h2><button class="closebtn" onclick="closeInfo()">Close</button></div>
   <div class="card small"><ol class="clean">
@@ -852,6 +852,7 @@ function openInfo(){
    <label class="wide">Token (fine-grained, this repo only, Contents: read and write)<input id="syT" type="password" value="${esc(sy.token)}" placeholder="github_pat_…" autocapitalize="off"></label></div>
    <div class="row" style="margin-top:10px"><button class="btn grow" onclick="saveSync()">Connect and sync</button>${sy.token?'<button class="btn sec" onclick="clearSync()">Disconnect</button>':''}</div>
    <p class="tiny muted" style="margin:8px 0 0">The key stays on this device only and is never written to the repo.</p></div>
+  <div class="card small"><h3>Login key</h3><div class="row"><span class="grow muted">This phone is signed in.</span><button class="btn sec sm" onclick="lockApp()">Lock</button></div></div>
   <div class="card small"><h3>Backup</h3><div class="row"><button class="btn sec grow" onclick="exportData()">Download backup</button><label class="btn sec grow" style="cursor:pointer">Restore<input type="file" accept=".json" style="display:none" onchange="importData(this)"></label></div>
    <button class="btn sec full" style="margin-top:10px;color:var(--bad)" onclick="resetAll()">Reset all progress</button></div>`;
   $('#modal').classList.add('show');
@@ -927,12 +928,36 @@ function saveSync(){S.sync.owner=$('#syO').value.trim();S.sync.repo=$('#syR').va
 function clearSync(){S.sync.token='';writeLocal();openInfo()}
 window.addEventListener('online',()=>queueSync());
 
+/* ================= LOGIN KEY =================
+   A simple gate so casual visitors can't use the app. Only a salted PBKDF2 hash of the key is here, never the key.
+   Honest limit: the repo is public, so the code and progress.json can still be read on GitHub. */
+const LOCK={salt:'ffabd5073d877982ad46ff9b2fdd6ee6',hash:'4baef291951aa6c661c826c94af2654cc2d87cd61441b941fbc48e01cd9a4794',iter:150000,key:'fit59.key'};
+let UNLOCKED=(()=>{try{return sessionStorage.getItem(LOCK.key)===LOCK.hash||localStorage.getItem(LOCK.key)===LOCK.hash}catch(e){return false}})();
+async function keyHash(k){const enc=new TextEncoder(), base=await crypto.subtle.importKey('raw',enc.encode(k),'PBKDF2',false,['deriveBits']);
+  const salt=new Uint8Array(LOCK.salt.match(/../g).map(h=>parseInt(h,16)));
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:LOCK.iter},base,256);
+  return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+function renderLock(){
+  $('#bar').innerHTML='<span class="spacer"></span><h1>'+esc(document.title)+'</h1><span class="spacer"></span>';
+  $('#view').innerHTML=`<div class="fade"><div class="card" style="margin-top:40px"><h2>Enter your key</h2><p class="muted">This app is private. Type the login key to open it.</p>
+   <form onsubmit="event.preventDefault();tryKey()"><div class="form"><label class="wide">Login key<input id="lkIn" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx"></label></div>
+   <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="lkKeep" checked> Keep me signed in on this phone</label>
+   <button class="btn full" style="margin-top:14px" type="submit">Open</button></form></div></div>`;
+  setTimeout(()=>{const i=$('#lkIn');i&&i.focus()},50)}
+async function tryKey(){const v=String($('#lkIn').value||'').trim().toLowerCase();if(!v)return;
+  let h='';try{h=await keyHash(v)}catch(e){toast('This browser cannot check the key');return}
+  if(h!==LOCK.hash){toast('Wrong key');$('#lkIn').select();return}
+  try{sessionStorage.setItem(LOCK.key,h);if($('#lkKeep').checked)localStorage.setItem(LOCK.key,h)}catch(e){}
+  UNLOCKED=true;boot()}
+function lockApp(){try{sessionStorage.removeItem(LOCK.key);localStorage.removeItem(LOCK.key)}catch(e){}location.reload()}
+
 /* ================= START ================= */
 applyProfile();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(!S.theme){applyTheme();renderBar(curBar)}});
-route();
-if(S.sync.token) syncNow(false).then(()=>{if(!location.hash||location.hash==='#/')renderHome()}); else pullPublic();
+function boot(){route();
+  if(S.sync.token) syncNow(false).then(()=>{if(!location.hash||location.hash==='#/')renderHome()}); else pullPublic();}
+if(UNLOCKED) boot(); else renderLock();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
